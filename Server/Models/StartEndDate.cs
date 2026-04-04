@@ -1,6 +1,6 @@
 ﻿namespace _scorpion.Models;
 
-public class StartEndDate
+public record StartEndDate
 {
     public int StartMonth { get; set; }
     public int EndMonth { get; set; }
