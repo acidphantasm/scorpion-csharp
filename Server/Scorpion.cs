@@ -237,8 +237,11 @@ public class Scorpion(
                 }
                 if (locale is "zh-CN" or "zh-TW")
                 {
-                    if (MatchesCulture(culture, locale))
-                        AddToLocales(questLocaleData, "ch");
+                if (MatchesCulture(culture, locale))
+                {
+                    AddToLocales(questLocaleData, "ch");
+                    addedLocales.Add("ch");                   
+                }
                     continue;
                 }
                 AddToLocales(questLocaleData, locale);
