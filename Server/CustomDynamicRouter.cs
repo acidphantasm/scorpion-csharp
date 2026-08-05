@@ -1,29 +1,29 @@
-﻿using SPTarkov.DI.Annotations;
+﻿using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Generators;
+using SPTarkov.Server.Core.Generators.Ragfair;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 
 namespace _scorpion;
 
-[Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 2)]
+[Injectable(TypePriority = OnLoadOrder.Routers)]
 public class CustomDynamicRouter : DynamicRouter
 {
-    private static TraderCallbacks _traderCallbacks;
-    private static DatabaseService _databaseService;
-    private static RagfairOfferGenerator _ragfairOfferGenerator;
-    private static RandomUtil _randomUtil;
-    private static ModConfig _modConfig;
+    private static TraderCallbacks _traderCallbacks = null!;
+    private static TradersTable _tradersTable = null!;
+    private static RagfairOfferGenerator _ragfairOfferGenerator = null!;
+    private static RandomUtil _randomUtil = null!;
+    private static ModConfig _modConfig = null!;
 
     public CustomDynamicRouter(
         JsonUtil jsonUtil,
         TraderCallbacks traderCallbacks,
         ISptLogger<CustomDynamicRouter> logger,
-        DatabaseService databaseService,
+        TradersTable tradersTable,
         RagfairOfferGenerator ragfairOfferGenerator,
         RandomUtil randomUtil) : base(
         jsonUtil,
@@ -31,7 +31,7 @@ public class CustomDynamicRouter : DynamicRouter
     )
     {
         _traderCallbacks = traderCallbacks;
-        _databaseService = databaseService;
+        _tradersTable = tradersTable;
         _ragfairOfferGenerator = ragfairOfferGenerator;
         _randomUtil = randomUtil;
     }
@@ -47,9 +47,9 @@ public class CustomDynamicRouter : DynamicRouter
         [
             new RouteAction<EmptyRequestData>(
                 "/client/trading/api/getTraderAssort/6688d464bc40c867f60e7d7e",
-                async (url, info, sessionId, output) =>
+                async (url, info, sessionId, output, cancellationToken) =>
                 {
-                    var traderAssortItems = _databaseService.GetTrader("6688d464bc40c867f60e7d7e").Assort.Items;
+                    var traderAssortItems = _tradersTable.GetTrader("6688d464bc40c867f60e7d7e").Assort.Items;
                     var updateFleaOffers = _modConfig.AddTraderToFlea;
                     
                     if (_modConfig.RandomizeBuyRestriction) RandomizeBuyRestriction(traderAssortItems);

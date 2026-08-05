@@ -1,58 +1,57 @@
 using System.Globalization;
-using SPTarkov.DI.Annotations;
-using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Spt.Config;
-using SPTarkov.Server.Core.Models.Spt.Mod;
-using SPTarkov.Server.Core.Routers;
-using SPTarkov.Server.Core.Servers;
 using System.Reflection;
 using _scorpion.Models;
-using SPTarkov.Reflection.Patching;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Helpers.Server;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
-using SPTarkov.Server.Core.Models.Eft.Trade;
 using SPTarkov.Server.Core.Models.Enums;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Mod;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Utils;
 using Path = System.IO.Path;
+using Range = SemanticVersioning.Range;
+using Version = SemanticVersioning.Version;
 
 namespace _scorpion;
 
-public record ModMetadata : AbstractModMetadata
+public record ModMetadata : IModMetadata
 {
-    public override string ModGuid { get; init; } = "com.acidphantasm.scorpion";
-    public override string Name { get; init; } = "Scorpion";
-    public override string Author { get; init; } = "acidphantasm";
-    public override List<string>? Contributors { get; init; }
-    public override SemanticVersioning.Version Version { get; init; } = new("1.0.0");
-    public override SemanticVersioning.Range SptVersion { get; init; } = new("~4.0.3");
-    public override List<string>? Incompatibilities { get; init; }
-
-    public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; } = new()
+    public string ModGuid { get; init; } = "com.acidphantasm.scorpion";
+    public string Name { get; init; } = "Scorpion";
+    public string Author { get; init; } = "acidphantasm";
+    public List<string>? Contributors { get; init; }
+    public Version Version { get; init; } = new("1.1.0");
+    public Range SptVersion { get; init; } = new("~4.1.0");
+    public bool HasPrepatcher { get; init; } = false;
+    public List<string>? Incompatibilities { get; init; }
+    public Dictionary<string, Range>? ModDependencies { get; init; } = new()
     {
-        { "com.wtt.commonlib", new SemanticVersioning.Range("~2.0.15") }
+        { "com.wtt.commonlib", new Range("~3.0.3") }
     };
-    public override string? Url { get; init; } = "https://github.com/sp-tarkov/server-mod-examples";
-    public override bool? IsBundleMod { get; init; } = false;
-    public override string? License { get; init; } = "MIT";
+    public string? Url { get; init; } = "https://github.com/acidphantasm/scorpion-csharp";
+    public string License { get; init; } = "MIT";
 }
 
-[Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 420)]
+[Injectable(TypePriority = OnLoadOrder.PostLoad + 420)]
 public class Scorpion(
     ModHelper modHelper,
     ImageRouter imageRouter,
-    ConfigServer configServer,
+    TraderConfig traderConfig,
+    RagfairConfig ragfairConfig,
     AddCustomTraderHelper addCustomTraderHelper,
-    DatabaseService databaseService,
+    TemplateTable templateTable,
+    LocaleTable localeTable,
     CustomDynamicRouter dynamicRouter,
     JsonUtil jsonUtil,
     WTTServerCommonLib.WTTServerCommonLib wttCommon) : IOnLoad
 {
-    private readonly TraderConfig _traderConfig = configServer.GetConfig<TraderConfig>();
-    private readonly RagfairConfig _ragfairConfig = configServer.GetConfig<RagfairConfig>();
+    private readonly TraderConfig _traderConfig = traderConfig;
+    private readonly RagfairConfig _ragfairConfig = ragfairConfig;
 
     public ModConfig? Config;
     
@@ -94,7 +93,7 @@ public class Scorpion(
         "This loading message is sponsored by Raid: Shadow Legends"
     };
 
-    public async Task OnLoad()
+    public async Task OnLoadAsync(CancellationToken cancellationToken)
     {
         var assembly = Assembly.GetExecutingAssembly();
         _modPath = modHelper.GetAbsolutePathToModFolder(assembly);
@@ -177,7 +176,7 @@ public class Scorpion(
     {
         var quests = modHelper.GetJsonDataFromFile<Dictionary<MongoId, Quest>>(Path.Combine(_modPath, "data", "quests"), "Scorpion_quests.json");
         var eventDates = modHelper.GetJsonDataFromFile<Dictionary<MongoId, StartEndDate>>(Path.Combine(_modPath, "data", "eventdates"), "Scorpion_events.json");
-        var questDatabase = databaseService.GetTables().Templates.Quests;
+        var questDatabase = templateTable.Quests;
 
         // Add Quests
         foreach (var (questId, questData) in quests)
@@ -250,7 +249,7 @@ public class Scorpion(
             }
         }
 
-        foreach (var (key, value) in databaseService.GetLocales().Global)
+        foreach (var (key, value) in localeTable.Global)
         {
             if (!addedLocales.Contains(key))
             {
@@ -276,9 +275,7 @@ public class Scorpion(
 
     private void AddToLocales(Dictionary<string, string> questLocaleData, string locale)
     {
-        var localeDb = databaseService.GetLocales().Global;
-        
-        if (localeDb.TryGetValue(locale, out var localeDictionary))
+        if (localeTable.Global.TryGetValue(locale, out var localeDictionary))
         {
             localeDictionary.AddTransformer(localeData =>
             {
@@ -298,8 +295,7 @@ public class Scorpion(
 
         var weaponCompatibility =
             modHelper.GetJsonDataFromFile<ModdedWeaponCompatibility>(_modPath, "ModdedWeaponCompatibility.json");
-        var questTable = databaseService.GetTables().Templates.Quests;
-        var quests = questTable.Values.ToList();
+        var quests = templateTable.Quests.Values.ToList();
 
         List<Quest> questType;
         List<string> weaponType;
