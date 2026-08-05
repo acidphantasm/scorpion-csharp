@@ -1,11 +1,11 @@
-﻿using SPTarkov.DI.Annotations;
+﻿using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils.Cloners;
 
 namespace _scorpion
@@ -13,12 +13,13 @@ namespace _scorpion
     /// <summary>
     /// We inject this class into 'AddTraderWithDynamicAssorts' to help us with adding the new trader into the server
     /// </summary>
-    [Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 1)]
+    [Injectable]
     public class AddCustomTraderHelper(
         ISptLogger<AddCustomTraderHelper> logger,
         ICloner cloner,
-        DatabaseService databaseService,
-        LocaleService localeService)
+        TradersTable tradersTable,
+        LocaleTable localeTable,
+        HideoutTable hideoutTable)
     {
 
         /// <summary>
@@ -70,7 +71,7 @@ namespace _scorpion
             };
 
             // Add the new trader id and data to the server
-            if (!databaseService.GetTables().Traders.TryAdd(traderDetailsToAdd.Id, traderDataToAdd))
+            if (!tradersTable.TryAdd(traderDetailsToAdd.Id, traderDataToAdd))
             {
                 //Failed to add trader!
             }
@@ -85,7 +86,7 @@ namespace _scorpion
         public void AddTraderToLocales(TraderBase baseJson, string firstName, string description)
         {
             // For each language, add locale for the new trader
-            var locales = databaseService.GetTables().Locales.Global;
+            var locales = localeTable.Global;
             var newTraderId = baseJson.Id;
             var fullName = baseJson.Name;
             var nickName = baseJson.Nickname;
@@ -114,7 +115,7 @@ namespace _scorpion
         /// <param name="newAssorts">new assorts we want to add</param>
         public void OverwriteTraderAssort(string traderId, TraderAssort newAssorts)
         {
-            if (!databaseService.GetTables().Traders.TryGetValue(traderId, out var traderToEdit))
+            if (!tradersTable.TryGetValue(traderId, out var traderToEdit))
             {
                 logger.Warning($"Unable to update assorts for trader: {traderId}, they couldn't be found on the server");
 
@@ -127,7 +128,7 @@ namespace _scorpion
         
         public void OverwriteTraderQuestAssort(string traderId, Dictionary<string, Dictionary<MongoId, MongoId>> newAssorts)
         {
-            if (!databaseService.GetTables().Traders.TryGetValue(traderId, out var traderToEdit))
+            if (!tradersTable.TryGetValue(traderId, out var traderToEdit))
             {
                 logger.Warning($"Unable to update quest assorts for trader: {traderId}, they couldn't be found on the server");
 
@@ -142,7 +143,7 @@ namespace _scorpion
         
         public void AddTraderProductions(string traderId, List<HideoutProduction> newProductions)
         {
-            if (databaseService.GetTables().Hideout.Production.Recipes is null)
+            if (hideoutTable.Production.Recipes is null)
             {
                 logger.Warning($"Unable to add productions from trader: {traderId}, they couldn't be found on the server");
 
@@ -150,7 +151,7 @@ namespace _scorpion
             }
 
             // Override the traders assorts with the ones we passed in
-            databaseService.GetTables().Hideout.Production.Recipes.AddRange(newProductions);
+            hideoutTable.Production.Recipes.AddRange(newProductions);
         }
     }
 }
