@@ -1,61 +1,37 @@
+namespace Scorpion;
+
 using System.Globalization;
+using System.Reflection;
+using _scorpion;
+using _scorpion.Models;
+using Models;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Spt.Config;
-using SPTarkov.Server.Core.Models.Spt.Mod;
-using SPTarkov.Server.Core.Routers;
-using SPTarkov.Server.Core.Servers;
-using System.Reflection;
-using _scorpion.Models;
-using SPTarkov.Reflection.Patching;
+using SPTarkov.Server.Core.Helpers.Server;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
-using SPTarkov.Server.Core.Models.Eft.Trade;
 using SPTarkov.Server.Core.Models.Enums;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Utils;
-using Path = System.IO.Path;
+using Path=System.IO.Path;
 
-namespace _scorpion;
-
-public record ModMetadata : AbstractModMetadata
-{
-    public override string ModGuid { get; init; } = "com.acidphantasm.scorpion";
-    public override string Name { get; init; } = "Scorpion";
-    public override string Author { get; init; } = "acidphantasm";
-    public override List<string>? Contributors { get; init; }
-    public override SemanticVersioning.Version Version { get; init; } = new("1.0.0");
-    public override SemanticVersioning.Range SptVersion { get; init; } = new("~4.0.3");
-    public override List<string>? Incompatibilities { get; init; }
-
-    public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; } = new()
-    {
-        { "com.wtt.commonlib", new SemanticVersioning.Range("~2.0.15") }
-    };
-    public override string? Url { get; init; } = "https://github.com/sp-tarkov/server-mod-examples";
-    public override bool? IsBundleMod { get; init; } = false;
-    public override string? License { get; init; } = "MIT";
-}
-
-[Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 420)]
+[Injectable(TypePriority = OnLoadOrder.PostLoad)]
 public class Scorpion(
     ModHelper modHelper,
     ImageRouter imageRouter,
-    ConfigServer configServer,
+    TraderConfig traderConfig,
+    RagfairConfig ragfairConfig,
     AddCustomTraderHelper addCustomTraderHelper,
-    DatabaseService databaseService,
+    TemplateTable templateTable,
+    LocaleTable localeTable,
     CustomDynamicRouter dynamicRouter,
     JsonUtil jsonUtil,
+    ScorpionModConfig config,
     WTTServerCommonLib.WTTServerCommonLib wttCommon) : IOnLoad
 {
-    private readonly TraderConfig _traderConfig = configServer.GetConfig<TraderConfig>();
-    private readonly RagfairConfig _ragfairConfig = configServer.GetConfig<RagfairConfig>();
-
-    public ModConfig? Config;
-    
     public string ScorpionId = "6688d464bc40c867f60e7d7e";
     private string _modPath = string.Empty;
 
@@ -94,15 +70,12 @@ public class Scorpion(
         "This loading message is sponsored by Raid: Shadow Legends"
     };
 
-    public async Task OnLoad()
+    public async Task OnLoadAsync(CancellationToken cancellationToken)
     {
         var assembly = Assembly.GetExecutingAssembly();
         _modPath = modHelper.GetAbsolutePathToModFolder(assembly);
-        Config = await jsonUtil.DeserializeFromFileAsync<ModConfig>(Path.Combine(_modPath, "config.json"));
         
         BuildTraderAndAssort();
-        dynamicRouter.PassConfig(Config);
-
         AddQuestsToDatabase();
         ModdedWeaponCompatibility();
 
@@ -134,8 +107,8 @@ public class Scorpion(
         imageRouter.AddRoute(traderBase.Avatar.Replace(".jpg", ""), traderImagePath);
         imageRouter.AddRoute($"/files/quest/icon/{Path.GetFileNameWithoutExtension(traderQuestImage)}", traderQuestImage);
         
-        addCustomTraderHelper.SetTraderUpdateTime(_traderConfig, traderBase, Config.TraderRefreshMin, Config.TraderRefreshMax);
-        _ragfairConfig.Traders.TryAdd(traderBase.Id, Config.AddTraderToFlea);
+        addCustomTraderHelper.SetTraderUpdateTime(traderConfig, traderBase, config.TraderRefreshMin, config.TraderRefreshMax);
+        ragfairConfig.Traders.TryAdd(traderBase.Id, config.AddTraderToFlea);
         addCustomTraderHelper.AddTraderWithEmptyAssortToDb(traderBase);
         addCustomTraderHelper.OverwriteTraderAssort(traderBase.Id, traderAssort);
         addCustomTraderHelper.OverwriteTraderQuestAssort(traderBase.Id, traderQuestAssort);
@@ -155,14 +128,14 @@ public class Scorpion(
                         item.Template == ItemTpl.MONEY_DOLLARS ||
                         item.Template == ItemTpl.MONEY_EUROS)
                     {
-                        item.Count = Math.Round(item.Count.Value * Config.PriceMultiplier);
+                        item.Count = Math.Round(item.Count.Value * config.PriceMultiplier);
                     }
                 }
             }
         }
         
 
-        if (Config.RemoveLoyaltyRestriction)
+        if (config.RemoveLoyaltyRestriction)
         {
             foreach (var (item, _) in traderAssort.LoyalLevelItems)
             {
@@ -177,7 +150,7 @@ public class Scorpion(
     {
         var quests = modHelper.GetJsonDataFromFile<Dictionary<MongoId, Quest>>(Path.Combine(_modPath, "data", "quests"), "Scorpion_quests.json");
         var eventDates = modHelper.GetJsonDataFromFile<Dictionary<MongoId, StartEndDate>>(Path.Combine(_modPath, "data", "eventdates"), "Scorpion_events.json");
-        var questDatabase = databaseService.GetTables().Templates.Quests;
+        var questDatabase = templateTable.Quests;
 
         // Add Quests
         foreach (var (questId, questData) in quests)
@@ -207,7 +180,7 @@ public class Scorpion(
                     isInRange = currentDate >= startDate && currentDate <= endDate;
                 }
 
-                if (!Config.EventQuestsAlwaysActive && !isInRange)
+                if (!config.EventQuestsAlwaysActive && !isInRange)
                 {
                     continue;
                 }
@@ -250,7 +223,7 @@ public class Scorpion(
             }
         }
 
-        foreach (var (key, value) in databaseService.GetLocales().Global)
+        foreach (var (key, value) in localeTable.Global)
         {
             if (!addedLocales.Contains(key))
             {
@@ -276,7 +249,7 @@ public class Scorpion(
 
     private void AddToLocales(Dictionary<string, string> questLocaleData, string locale)
     {
-        var localeDb = databaseService.GetLocales().Global;
+        var localeDb = localeTable.Global;
         
         if (localeDb.TryGetValue(locale, out var localeDictionary))
         {
@@ -296,9 +269,8 @@ public class Scorpion(
     private void ModdedWeaponCompatibility()
     {
 
-        var weaponCompatibility =
-            modHelper.GetJsonDataFromFile<ModdedWeaponCompatibility>(_modPath, "ModdedWeaponCompatibility.json");
-        var questTable = databaseService.GetTables().Templates.Quests;
+        var weaponCompatibility = modHelper.GetJsonDataFromFile<ModdedWeaponCompatibility>(_modPath, "ModdedWeaponCompatibility.json");
+        var questTable = templateTable.Quests;
         var quests = questTable.Values.ToList();
 
         List<Quest> questType;
@@ -307,70 +279,70 @@ public class Scorpion(
         if (weaponCompatibility.AssaultRifles.Count >= 1)
         {
             weaponType = weaponCompatibility.AssaultRifles;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - ARs")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - ARs")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.SubmachineGuns.Count >= 1)
         {
             weaponType = weaponCompatibility.SubmachineGuns;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - SMGs")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - SMGs")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Snipers.Count >= 1)
         {
             weaponType = weaponCompatibility.Snipers;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Snipers")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Snipers")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Marksman.Count >= 1)
         {
             weaponType = weaponCompatibility.Marksman;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Marksman")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Marksman")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Shotguns.Count >= 1)
         {
             weaponType = weaponCompatibility.Shotguns;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Shotguns")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Shotguns")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Pistols.Count >= 1)
         {
             weaponType = weaponCompatibility.Pistols;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Pistols")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Pistols")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.LargeMachineGuns.Count >= 1)
         {
             weaponType = weaponCompatibility.LargeMachineGuns;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - LMGs")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - LMGs")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Carbines.Count >= 1)
         {
             weaponType = weaponCompatibility.Carbines;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Carbines")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Carbines")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Melee.Count >= 1)
         {
             weaponType = weaponCompatibility.Melee;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Melee")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Melee")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
 
         if (weaponCompatibility.Explosives.Count >= 1)
         {
             weaponType = weaponCompatibility.Explosives;
-            questType = quests.Where(x => x.QuestName.Contains("Weapon Proficiency - Explosives")).ToList();
+            questType = quests.Where(x => x.QuestName != null && x.QuestName.Contains("Weapon Proficiency - Explosives")).ToList();
             ModdedWeaponPushToArray(questType, weaponType);
         }
     }
@@ -391,32 +363,4 @@ public class Scorpion(
             }
         }
     }
-}
-
-public class ModConfig
-{
-    public double PriceMultiplier  { get; set; }
-    public int TraderRefreshMin { get; set; }
-    public int TraderRefreshMax { get; set; }
-    public bool AddTraderToFlea {  get; set; }
-    public bool RemoveLoyaltyRestriction { get; set; }
-    public bool RandomizeBuyRestriction { get; set; }
-    public bool RandomizeStockAvailable { get; set; }
-    public int OutOfStockChance { get; set; }
-    public bool EventQuestsAlwaysActive { get; set; }
-}
-
-public class ModdedWeaponCompatibility
-{
-    public List<string> ThisIsAnExample { get; set; }
-    public List<string> AssaultRifles { get; set; }
-    public List<string> SubmachineGuns { get; set; }
-    public List<string> Snipers { get; set; }
-    public List<string> Marksman { get; set; }
-    public List<string> Shotguns { get; set; }
-    public List<string> Pistols { get; set; }
-    public List<string> LargeMachineGuns { get; set; }
-    public List<string> Carbines { get; set; }
-    public List<string> Melee { get; set; }
-    public List<string> Explosives { get; set; }
 }

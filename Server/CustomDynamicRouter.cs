@@ -1,44 +1,42 @@
-﻿using SPTarkov.DI.Annotations;
+﻿namespace Scorpion;
+
+using Models;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Generators;
+using SPTarkov.Server.Core.Generators.Ragfair;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 
-namespace _scorpion;
-
-[Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 2)]
+[Injectable(TypePriority = OnLoadOrder.Routers - 1)]
 public class CustomDynamicRouter : DynamicRouter
 {
     private static TraderCallbacks _traderCallbacks;
-    private static DatabaseService _databaseService;
+    private static TradersTable _tradersTable;
     private static RagfairOfferGenerator _ragfairOfferGenerator;
     private static RandomUtil _randomUtil;
-    private static ModConfig _modConfig;
+    private static ScorpionModConfig _modConfig;
 
     public CustomDynamicRouter(
         JsonUtil jsonUtil,
         TraderCallbacks traderCallbacks,
         ISptLogger<CustomDynamicRouter> logger,
-        DatabaseService databaseService,
+        TradersTable tradersTable,
         RagfairOfferGenerator ragfairOfferGenerator,
-        RandomUtil randomUtil) : base(
+        RandomUtil randomUtil,
+        ScorpionModConfig modConfig) : base(
         jsonUtil,
         GetCustomRoutes()
     )
     {
         _traderCallbacks = traderCallbacks;
-        _databaseService = databaseService;
+        _tradersTable = tradersTable;
         _ragfairOfferGenerator = ragfairOfferGenerator;
         _randomUtil = randomUtil;
-    }
-
-    public void PassConfig(ModConfig config)
-    {
-        _modConfig = config;
+        _modConfig = modConfig;
     }
 
     private static List<RouteAction> GetCustomRoutes()
@@ -47,13 +45,19 @@ public class CustomDynamicRouter : DynamicRouter
         [
             new RouteAction<EmptyRequestData>(
                 "/client/trading/api/getTraderAssort/6688d464bc40c867f60e7d7e",
-                async (url, info, sessionId, output) =>
+                async (url, info, sessionId, output, token) =>
                 {
-                    var traderAssortItems = _databaseService.GetTrader("6688d464bc40c867f60e7d7e").Assort.Items;
+                    var traderAssortItems = _tradersTable.GetTrader("6688d464bc40c867f60e7d7e")?.Assort.Items;
                     var updateFleaOffers = _modConfig.AddTraderToFlea;
                     
-                    if (_modConfig.RandomizeBuyRestriction) RandomizeBuyRestriction(traderAssortItems);
-                    if (_modConfig.RandomizeStockAvailable) RandomizeStockAvailable(traderAssortItems);
+                    if (_modConfig.RandomizeBuyRestriction)
+                        if (traderAssortItems != null)
+                            RandomizeBuyRestriction(traderAssortItems);
+                    
+                    if (_modConfig.RandomizeStockAvailable)
+                        if (traderAssortItems != null)
+                            RandomizeStockAvailable(traderAssortItems);
+                    
                     if (updateFleaOffers) _ragfairOfferGenerator.GenerateFleaOffersForTrader("6688d464bc40c867f60e7d7e");
                     
                     return await _traderCallbacks.GetAssort(url, info, sessionId);
@@ -66,6 +70,7 @@ public class CustomDynamicRouter : DynamicRouter
         foreach (var item in assortItems)
         {
             var newMax = _randomUtil.RandInt(1, 10);
+            item.Upd ??= new Upd();
             item.Upd.BuyRestrictionMax = newMax;
         }
     }
@@ -74,6 +79,7 @@ public class CustomDynamicRouter : DynamicRouter
     {
         foreach (var item in assortItems)
         {
+            item.Upd ??= new Upd();
             item.Upd.UnlimitedCount = false;
             item.Upd.StackObjectsCount = 25;
 
