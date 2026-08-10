@@ -2,8 +2,6 @@ namespace Scorpion;
 
 using System.Globalization;
 using System.Reflection;
-using _scorpion;
-using _scorpion.Models;
 using Models;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
@@ -18,7 +16,7 @@ using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Utils;
 using Path=System.IO.Path;
 
-[Injectable(TypePriority = OnLoadOrder.PostLoad)]
+[Injectable(TypePriority = OnLoadOrder.TraderRegistration)]
 public class Scorpion(
     ModHelper modHelper,
     ImageRouter imageRouter,

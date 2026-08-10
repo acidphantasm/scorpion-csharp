@@ -1,4 +1,4 @@
-﻿namespace _scorpion.Models;
+﻿namespace Scorpion.Models;
 
 public record StartEndDate
 {
