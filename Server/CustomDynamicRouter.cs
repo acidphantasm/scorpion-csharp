@@ -14,11 +14,11 @@ using SPTarkov.Server.Core.Utils;
 [Injectable(TypePriority = OnLoadOrder.Routers - 1)]
 public class CustomDynamicRouter : DynamicRouter
 {
-    private static TraderCallbacks _traderCallbacks;
-    private static TradersTable _tradersTable;
-    private static RagfairOfferGenerator _ragfairOfferGenerator;
-    private static RandomUtil _randomUtil;
-    private static ScorpionModConfig _modConfig;
+    private static TraderCallbacks _traderCallbacks = null!;
+    private static TradersTable _tradersTable = null!;
+    private static RagfairOfferGenerator _ragfairOfferGenerator = null!;
+    private static RandomUtil _randomUtil = null!;
+    private static ScorpionModConfig _modConfig = null!;
 
     public CustomDynamicRouter(
         JsonUtil jsonUtil,
