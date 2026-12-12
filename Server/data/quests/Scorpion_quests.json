@@ -26849,18 +26849,6 @@
                   "SelectedScope": 0
                 }
               }
-            },
-            {
-              "_id": "662344feca75908fcd0f9858",
-              "_tpl": "5cc9c20cd7f00c001336c65d",
-              "parentId": "662344feca75908fcd0f9855",
-              "slotId": "mod_tactical",
-              "upd": {
-                "Light": {
-                  "IsActive": true,
-                  "SelectedMode": 0
-                }
-              }
             }
           ],
           "target": "662344feca75908fcd0f985f",
@@ -34401,18 +34389,6 @@
                   "SelectedScope": 0
                 }
               }
-            },
-            {
-              "_id": "662344feca75908fcd0f9858",
-              "_tpl": "5cc9c20cd7f00c001336c65d",
-              "parentId": "662344feca75908fcd0f9855",
-              "slotId": "mod_tactical",
-              "upd": {
-                "Light": {
-                  "IsActive": true,
-                  "SelectedMode": 0
-                }
-              }
             }
           ],
           "target": "6635a60afe3ddd40c508c50c",
@@ -36091,18 +36067,6 @@
               "_tpl": "655dccfdbdcc6b5df71382b6",
               "parentId": "6635a60afe3ddd40c508c52b",
               "slotId": "mod_foregrip"
-            },
-            {
-              "_id": "662344feca75908fcd0f9858",
-              "_tpl": "5cc9c20cd7f00c001336c65d",
-              "parentId": "662344feca75908fcd0f9855",
-              "slotId": "mod_tactical",
-              "upd": {
-                "Light": {
-                  "IsActive": true,
-                  "SelectedMode": 0
-                }
-              }
             }
           ],
           "target": "6635a60afe3ddd40c508c51d",
